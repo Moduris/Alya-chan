@@ -55,7 +55,7 @@ export function AlyaLogger(
 	_this: Logger,
 	level: LogLevels,
 	args: unknown[],
-): unknown[] {
+): unknown[] | undefined {
 	const message = args.map(formatLogArg).join(" ");
 
 	switch (level) {
@@ -76,7 +76,7 @@ export function AlyaLogger(
 			break;
 	}
 
-	return [];
+	return undefined;
 }
 
 Logger.customize(AlyaLogger);
