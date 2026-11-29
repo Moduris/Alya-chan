@@ -25,7 +25,7 @@
         "openai": "^7.55.0",
         "pino": "^10.4.0",
         "pino-pretty": "^13.2.0",
-        "seyfert": "5.2.1",
+        "seyfert": "^6.0.0",
         "yunaforseyfert": "1.2.4",
       },
       "devDependencies": {
@@ -563,7 +563,7 @@
 
     "setprototypeof": ["setprototypeof@1.2.0", "", {}, "sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw=="],
 
-    "seyfert": ["seyfert@5.2.1", "", {}, "sha512-TfqUqbSclvEcoslTz8dTHk05qgT12PFCrOG29gcMolN2Qxu2BiK+6T2xPLWuPeXQyA5Z3xx4JlhcWKfqgwdB3w=="],
+    "seyfert": ["seyfert@6.0.0", "", {}, "sha512-HJ9VdiAzKqJ9j0dmM49gDjCphRaLXibrJ6+/3dE/nveFHm2RwpQYoBwsZp/ChW0LjFXrgHVOWuoKvru4NAjrrg=="],
 
     "signal-exit": ["signal-exit@4.1.0", "", {}, "sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw=="],
 

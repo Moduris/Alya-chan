@@ -59,7 +59,7 @@
 		"openai": "^7.55.0",
 		"pino": "^10.4.0",
 		"pino-pretty": "^13.2.0",
-		"seyfert": "5.2.1",
+		"seyfert": "^6.0.0",
 		"yunaforseyfert": "1.2.4"
 	},
 	"devDependencies": {

@@ -31,6 +31,7 @@ export * from "./Lavalink/Events/LavalinkEvents";
 export * from "./Lavalink/Events/LavalinkHandler";
 export * from "./Lavalink/Events/NodeLog";
 export * from "./Lavalink/Player/Autoplay";
+export * from "./Lavalink/Player/Lyrics";
 export * from "./Lavalink/Player/PlayerSaver";
 export * from "./Lavalink/PlayerSaver";
 // UI utilities

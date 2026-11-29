@@ -1,3 +1,4 @@
+import type { Track, UnresolvedTrack } from "lavalink-client";
 import {
 	Command,
 	type CommandContext,
@@ -10,7 +11,12 @@ import {
 } from "seyfert";
 import { MessageFlags } from "seyfert/lib/types";
 import { AlyaCategory, type RecommendationTrack } from "#alya/types";
-import { AlyaOptions, getAllTopTracks, TimeFormat } from "#alya/utils";
+import {
+	AlyaOptions,
+	escapeMarkdown,
+	getAllTopTracks,
+	TimeFormat,
+} from "#alya/utils";
 
 const option = {
 	query: createStringOption({
@@ -21,95 +27,136 @@ const option = {
 			description: "cmd.play.options.query.description",
 		},
 		autocomplete: async (interaction) => {
-			try {
-				const { client, member, guildId } = interaction;
-				if (!guildId) return;
+			const { client, member, guildId } = interaction;
+			if (!guildId) return;
 
+			try {
 				const { autocomplete } = client.t(
 					await client.database.getLocale(guildId),
 				);
 
-				if (!client.manager.useable)
-					return interaction.respond([
-						{ name: autocomplete.music.no_nodes.toString(), value: "noNodes" },
-					]);
+				if (!client.manager.useable) {
+					await interaction
+						.respond([
+							{
+								name: autocomplete.music.no_nodes.toString(),
+								value: "noNodes",
+							},
+						])
+						.catch(() => null);
+					return;
+				}
 
 				const voice = client.cache.voiceStates?.get(member?.id ?? "", guildId);
-				if (!voice)
-					return interaction.respond([
-						{ name: autocomplete.music.no_voice.toString(), value: "noVoice" },
-					]);
+				if (!voice) {
+					await interaction
+						.respond([
+							{
+								name: autocomplete.music.no_voice.toString(),
+								value: "noVoice",
+							},
+						])
+						.catch(() => null);
+					return;
+				}
 
 				const query = interaction.getInput();
 				if (!query) {
-					const allTopTracks = await getAllTopTracks();
-					const recommendedTracks: string[] = allTopTracks.flatMap(
-						({ tracks }: { tracks: RecommendationTrack[] }) =>
-							tracks.map(
-								(track: RecommendationTrack) => `${track.name} ${track.artist}`,
-							),
-					);
-					const allTracks = await Promise.all(
-						recommendedTracks.slice(0, 10).map(async (trackQuery: string) => {
-							const { tracks } = await client.manager.search(
-								trackQuery,
-								client.config.defaultSearchPlatform,
-							);
-							return tracks.slice(0, 2);
-						}),
-					);
-					const flatTracks = allTracks.flat();
+					try {
+						const allTopTracks = await getAllTopTracks();
+						const recommendedTracks = allTopTracks.flatMap(
+							({ tracks }: { tracks: RecommendationTrack[] }) =>
+								tracks.map((track) => `${track.name} ${track.artist}`),
+						);
 
-					const filteredTracks = flatTracks.filter(
-						(t): t is Exclude<(typeof flatTracks)[number], undefined> =>
-							t !== undefined,
-					);
-					for (let i = filteredTracks.length - 1; i > 0; i--) {
-						const j = Math.floor(Math.random() * (i + 1));
-						const temp = filteredTracks[i];
-						filteredTracks[i] = filteredTracks[j] as Exclude<
-							(typeof flatTracks)[number],
-							undefined
-						>;
-						filteredTracks[j] = temp as Exclude<
-							(typeof flatTracks)[number],
-							undefined
-						>;
+						const selectedQueries = recommendedTracks
+							.sort(() => Math.random() - 0.5)
+							.slice(0, 5);
+
+						const allTracks = await Promise.all(
+							selectedQueries.map(async (trackQuery) => {
+								try {
+									const { tracks } = await client.manager.search(
+										trackQuery,
+										client.config.defaultSearchPlatform,
+									);
+									return tracks.slice(0, 2);
+								} catch {
+									return [];
+								}
+							}),
+						);
+
+						const flatTracks: (Track | UnresolvedTrack)[] = allTracks.flat();
+						await interaction
+							.respond(
+								flatTracks
+									.filter((t: Track | UnresolvedTrack) =>
+										Boolean(t?.info?.title && t?.info?.uri),
+									)
+									.slice(0, 10)
+									.map((track: Track | UnresolvedTrack) => {
+										const duration = track.info.isStream
+											? "LIVE"
+											: (TimeFormat.toDotted(track.info.duration) ?? "Unknown");
+										const title = track.info.title || "Track";
+										const author = track.info.author || "Artist";
+										const name =
+											`${title.slice(0, 40)} (${duration}) - ${author.slice(0, 30)}`.slice(
+												0,
+												100,
+											);
+										return {
+											name: name || "Track",
+											value: (track.info.uri || track.info.title).slice(0, 100),
+										};
+									}),
+							)
+							.catch(() => null);
+					} catch {
+						await interaction.respond([]).catch(() => null);
 					}
-					return interaction.respond(
-						filteredTracks.slice(0, 10).map((track) => {
-							const duration = track.info.isStream
-								? "LIVE"
-								: (TimeFormat.toDotted(track.info.duration) ?? "Unknown");
-							return {
-								name: `${track.info.title.slice(0, 20)} (${duration}) - ${track.info.author.slice(0, 30)}`,
-								value: track.info.uri ?? "",
-							};
-						}),
-					);
+					return;
 				}
+
 				const { tracks } = await client.manager.search(
 					query,
 					client.config.defaultSearchPlatform,
 				);
-				if (!tracks.length)
-					return interaction.respond([
-						{ name: "No tracks found", value: "noTracks" },
-					]);
-				await interaction.respond(
-					tracks.slice(0, 25).map((track) => {
-						const duration = track.info.isStream
-							? "LIVE"
-							: (TimeFormat.toDotted(track.info.duration) ?? "Unknown");
-						return {
-							name: `${track.info.title.slice(0, 20)} (${duration}) - ${track.info.author.slice(0, 30)}`,
-							value: track.info.uri ?? "",
-						};
-					}),
-				);
-			} catch (error) {
-				interaction.client.logger.error("[Autocomplete /play Error]:", error);
-				return interaction.respond([]);
+				if (!tracks.length) {
+					await interaction
+						.respond([{ name: "No tracks found", value: "noTracks" }])
+						.catch(() => null);
+					return;
+				}
+
+				await interaction
+					.respond(
+						tracks
+							.filter((t: Track | UnresolvedTrack) =>
+								Boolean(t?.info?.title && t?.info?.uri),
+							)
+							.slice(0, 25)
+							.map((track: Track | UnresolvedTrack) => {
+								const duration = track.info.isStream
+									? "LIVE"
+									: (TimeFormat.toDotted(track.info.duration) ?? "Unknown");
+								const title = track.info.title || "Track";
+								const author = track.info.author || "Artist";
+								const name =
+									`${title.slice(0, 40)} (${duration}) - ${author.slice(0, 30)}`.slice(
+										0,
+										100,
+									);
+								return {
+									name: name || "Track",
+									value: (track.info.uri || track.info.title).slice(0, 100),
+								};
+							}),
+					)
+					.catch(() => null);
+			} catch {
+				// Silently ignore expired interactions or network drops
 			}
 		},
 	}),
@@ -138,34 +185,32 @@ export default class PlayCommand extends Command {
 
 		if (!guildId) return;
 
-		await ctx.deferReply();
-
 		const { event } = await ctx.getLocale();
 
 		const voiceState = await member?.voice();
 		if (!voiceState?.channelId) return;
 
 		const player = client.manager.createPlayer({
-			guildId: guildId,
+			guildId,
 			voiceChannelId: voiceState.channelId,
 			textChannelId: ctx.channelId,
 			selfDeaf: true,
 			volume: client.config.defaultVolume,
 		});
 
-		player.set("me", {
+		player.setData("me", {
 			...client.me,
 			tag: client.me.username,
 		});
 
-		if (!player.get("localeString"))
-			player.set("localeString", await ctx.getLocaleString());
+		if (!player.getData("localeString"))
+			player.setData("localeString", await ctx.getLocaleString());
 
 		if (!player.connected) {
 			await player.connect();
 		}
 
-		const result = await player.search(query, { requester: ctx.author });
+		const result = await player.search(query, ctx.author);
 
 		switch (result.loadType) {
 			case "empty":
@@ -196,7 +241,9 @@ export default class PlayCommand extends Command {
 				const embed = new Embed()
 					.setTitle(`${client.config.emoji.play} ${event.music.added}`)
 					.setThumbnail(track.info.artworkUrl ?? undefined)
-					.setDescription(`**[${track.info.title}](${track.info.uri})**`)
+					.setDescription(
+						`**[${escapeMarkdown(track.info.title)}](${track.info.uri})**`,
+					)
 					.addFields(
 						{
 							name: `${client.config.emoji.artist} ${event.music.artist}`,
@@ -236,7 +283,7 @@ export default class PlayCommand extends Command {
 					(track ? track.info.title : "Playlist");
 				const embed = new Embed()
 					.setTitle(`${client.config.emoji.play} ${event.music.added_playlist}`)
-					.setDescription(`**[${playlistTitle}](${query})**`)
+					.setDescription(`**[${escapeMarkdown(playlistTitle)}](${query})**`)
 					.addFields(
 						{
 							name: `${client.config.emoji.list} ${event.music.tracks}`,
