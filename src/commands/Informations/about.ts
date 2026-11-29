@@ -56,7 +56,7 @@ export default class AboutCommand extends Command {
 					`${client.config.emoji.info} **${cmd.about.run.about_me[9]}**`,
 					"",
 					cmd.about.run.about_me[10]({ author: "iaMJ" }),
-					cmd.about.run.about_me[11]({ developer: "Tronix Development" }),
+					cmd.about.run.about_me[11]({ developer: "Moduris Development" }),
 					cmd.about.run.about_me[12]({ country: "Indonesia" }),
 				].join("\n"),
 			)
@@ -86,7 +86,7 @@ export default class AboutCommand extends Command {
 					cmd.about.run.contributors[9]({
 						license: "GNU Affero General Public License v3.0",
 					}),
-					`**[${cmd.about.run.contributors[10]}](https://github.com/TronixDev/Alya-chan/blob/master/LICENSE)**`,
+					`**[${cmd.about.run.contributors[10]}](https://github.com/Moduris/Alya-chan/blob/master/LICENSE)**`,
 				].join("\n"),
 			)
 			.setFooter({

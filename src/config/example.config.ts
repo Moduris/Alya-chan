@@ -52,7 +52,7 @@ export const Configuration: AlyaConfiguration = {
 	},
 	chatbot: {
 		enabled: false, // Enable or disable chatbot feature
-		provider: "both",
+		provider: "groq",
 	},
 	permissions: {
 		stagePermissions: ["MuteMembers"],

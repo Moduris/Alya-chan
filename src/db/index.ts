@@ -1,33 +1,65 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { createClient } from "@libsql/client";
+import { connect, type Database } from "@tursodatabase/sync";
 import { and, desc, eq, gt, isNotNull, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/libsql";
+import { drizzle } from "drizzle-orm/tursodatabase-sync";
 import { Configuration, Environment } from "#alya/config";
 import { DEFAULT_LANGUAGE } from "#alya/models";
 import type { ChatbotSetup } from "#alya/types";
+import { pinoLogger } from "#alya/utils";
 import * as schema from "./schema";
 
-if (Environment.DatabaseLocalPath) {
-	const dir = dirname(Environment.DatabaseLocalPath);
-	if (!existsSync(dir)) {
-		mkdirSync(dir, { recursive: true });
-	}
+const localDbPath = Environment.DatabaseLocalPath ?? "data/alya.db";
+const dir = dirname(localDbPath);
+if (!existsSync(dir)) {
+	mkdirSync(dir, { recursive: true });
 }
 
-const client = createClient({
-	url:
-		Environment.DatabaseUrl ?? "Hmm? Looks like the database URL is missing.",
-	syncUrl: Environment.DatabaseLocalPath,
-	authToken: Environment.DatabasePassword,
-	syncInterval: Environment.DatabaseSyncInterval,
-});
+export let syncClient: Database;
+export let dbInstance: ReturnType<typeof drizzle>;
 
-export const db = drizzle(client);
+export async function initDatabase(): Promise<void> {
+	if (syncClient) return;
+
+	pinoLogger.info(
+		`[Database] Connecting to Turso embedded replica (${localDbPath})...`,
+	);
+	syncClient = await connect({
+		path: localDbPath,
+		url:
+			Environment.DatabaseUrl ?? "Hmm? Looks like the database URL is missing.",
+		authToken: Environment.DatabasePassword,
+	});
+
+	try {
+		pinoLogger.info(
+			"[Database] Performing initial pull from remote Turso database...",
+		);
+		await syncClient.pull();
+		await syncClient.checkpoint();
+	} catch (error) {
+		pinoLogger.error(error, "[Database] Initial pull failed");
+	}
+
+	const syncInterval = (Environment.DatabaseSyncInterval ?? 60) * 1000;
+	setInterval(async () => {
+		try {
+			await syncClient.push();
+			await syncClient.pull();
+			await syncClient.checkpoint();
+		} catch (error) {
+			pinoLogger.error(error, "[Database] Background sync failed");
+		}
+	}, syncInterval);
+
+	dbInstance = drizzle({ client: syncClient });
+}
 
 export class AlyaDatabase {
-	public db = db;
+	public get db() {
+		return dbInstance;
+	}
 	private cache = new Map<
 		string,
 		{ locale?: string; defaultVolume?: number }
@@ -35,11 +67,12 @@ export class AlyaDatabase {
 
 	/**
 	 * Synchronize the local database with the remote database.
-	 * Only applicable if embedded replicas are enabled.
 	 */
 	public async sync() {
-		// client.sync is only available on the client instance
-		return await client.sync();
+		if (!syncClient) return;
+		await syncClient.push();
+		await syncClient.pull();
+		await syncClient.checkpoint();
 	}
 
 	/**
@@ -143,6 +176,69 @@ export class AlyaDatabase {
 					createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
 				}
 			: null;
+	}
+
+	/**
+	 * Get welcomer settings for a guild.
+	 */
+	public async getWelcomerSettings(guildId: string): Promise<{
+		channelId: string | null;
+		leaveChannelId: string | null;
+	}> {
+		const data = await this.db
+			.select()
+			.from(schema.guild)
+			.where(eq(schema.guild.id, guildId))
+			.get();
+
+		const isSnowflake = (id: string | null | undefined): id is string =>
+			Boolean(id && /^\d{17,20}$/.test(id));
+
+		return {
+			channelId: isSnowflake(data?.welcomerChannelId)
+				? data.welcomerChannelId
+				: null,
+			leaveChannelId: isSnowflake(data?.welcomerLeaveChannelId)
+				? data.welcomerLeaveChannelId
+				: null,
+		};
+	}
+
+	/**
+	 * Configure welcomer channels for a guild.
+	 */
+	public async setWelcomerSettings(
+		guildId: string,
+		channelId: string,
+		leaveChannelId?: string,
+	): Promise<void> {
+		await this.db
+			.insert(schema.guild)
+			.values({
+				id: guildId,
+				welcomerChannelId: channelId,
+				welcomerLeaveChannelId: leaveChannelId ?? null,
+			})
+			.onConflictDoUpdate({
+				target: schema.guild.id,
+				set: {
+					welcomerChannelId: channelId,
+					welcomerLeaveChannelId: leaveChannelId ?? null,
+				},
+			});
+	}
+
+	/**
+	 * Delete welcomer configuration completely for a guild.
+	 */
+	public async deleteWelcomer(guildId: string): Promise<void> {
+		await this.db
+			.update(schema.guild)
+			.set({
+				welcomerChannelId: null,
+				welcomerLeaveChannelId: null,
+			})
+			.where(eq(schema.guild.id, guildId));
 	}
 
 	/**

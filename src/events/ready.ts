@@ -2,11 +2,18 @@ import { join } from "node:path";
 import { cwd } from "node:process";
 import { Api } from "@top-gg/sdk";
 import { createEvent } from "seyfert";
-import { BOT_VERSION } from "#alya/utils";
+import { BOT_VERSION, syncGlobalChatWebhooks } from "#alya/utils";
 
 export default createEvent({
 	data: { once: true, name: "ready" },
 	async run(user, client, shard) {
+		// Run Global Chat Webhook Synchronization at startup only if enabled
+		if (client.config.globalChat?.enabled) {
+			setTimeout(() => syncGlobalChatWebhooks(client), 10_000);
+			// Schedule to run every 12 hours
+			setInterval(() => syncGlobalChatWebhooks(client), 12 * 60 * 60 * 1000);
+		}
+
 		await client
 			.uploadCommands({
 				cachePath: join(cwd(), client.config.cache.filename),
@@ -42,7 +49,7 @@ export default createEvent({
 					guildCount = 0;
 				const shardCount = client.gateway.totalShards;
 
-				await api.postStats({
+				await api.postMetrics({
 					serverCount: guildCount,
 					shardCount,
 				});

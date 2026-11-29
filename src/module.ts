@@ -1,5 +1,8 @@
-import type { LavalinkManager } from "lavalink-client";
-import type { ParseClient, ParseLocales, ParseMiddlewares } from "seyfert";
+import type {
+	ParseClient,
+	ParseGlobalMiddlewares,
+	ParseLocales,
+} from "seyfert";
 import type Alya from "#alya/client";
 import type { AlyaMiddlewares } from "#alya/middlewares";
 import type { Options } from "#alya/types";
@@ -14,16 +17,15 @@ declare module "seyfert" {
 	interface ContextMenuCommand extends Options {}
 	interface EntryPointCommand extends Options {}
 
-	interface UsingClient extends ParseClient<Alya> {}
-	interface ExtendContext extends ReturnType<typeof AlyaContext> {}
-	interface RegisteredMiddlewares
-		extends ParseMiddlewares<typeof AlyaMiddlewares> {}
-	interface GlobalMetadata extends ParseMiddlewares<typeof AlyaMiddlewares> {}
-	interface DefaultLocale extends ParseLocales<typeof English> {}
-
-	interface Client {
-		lavalink: LavalinkManager;
+	interface SeyfertRegistry {
+		client: ParseClient<Alya>;
+		middlewares: typeof AlyaMiddlewares;
+		langs: ParseLocales<typeof English>;
 	}
+
+	interface ExtendContext extends ReturnType<typeof AlyaContext> {}
+	interface GlobalMetadata
+		extends ParseGlobalMiddlewares<typeof AlyaMiddlewares> {}
 
 	interface ExtendedRCLocations {
 		lavalink: string;

@@ -1,18 +1,42 @@
 import "@dotenvx/dotenvx/config";
-import { Logger } from "seyfert";
 import { APIServer } from "#alya/api";
 import Alya from "#alya/client";
 import { preloadAllModels, validateModelFiles } from "#alya/models";
-import { AlyaLogger, validateEnv } from "#alya/utils";
+import { reportCrash, validateEnv, writeCrashLogToFile } from "#alya/utils";
 
-Logger.customize(AlyaLogger);
+process.on("unhandledRejection", (reason) => {
+	writeCrashLogToFile({
+		type: "Unhandled Rejection",
+		error: reason,
+		context: "Process Root",
+	});
+});
 
-validateEnv();
+process.on("uncaughtException", (error) => {
+	writeCrashLogToFile({
+		type: "Uncaught Exception",
+		error,
+		context: "Process Root",
+	});
+});
 
-await validateModelFiles();
-await preloadAllModels();
+let client: Alya | undefined;
 
-const client = new Alya();
-APIServer(client);
+try {
+	validateEnv();
+
+	await validateModelFiles();
+	await preloadAllModels();
+
+	client = new Alya();
+	APIServer(client);
+} catch (error) {
+	await reportCrash({
+		type: "Fatal",
+		error,
+		context: "Startup Initialization Failure",
+	});
+	throw error;
+}
 
 export default client;

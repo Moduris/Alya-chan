@@ -21,3 +21,7 @@ alya-chan-*
 # Config
 src/config/config.ts
 src/config/nodes.ts
+
+# Logs
+logs/
+*.log

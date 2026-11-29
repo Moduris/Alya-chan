@@ -42,10 +42,10 @@ models/               # Language model files (outside src)
 
 ## Available Languages
 
-| Code | Language   | Flag | File          |
-|------|------------|------|---------------|
-| `id` | Indonesian | 🇮🇩   | alya-id.txt   |
-| `en` | English    | 🇺🇸   | alya-en.txt   |
+| Code | Language   | Flag | File        |
+| ---- | ---------- | ---- | ----------- |
+| `id` | Indonesian | 🇮🇩   | alya-id.txt |
+| `en` | English    | 🇺🇸   | alya-en.txt |
 
 ## Usage Examples
 
@@ -56,7 +56,7 @@ import { loadLanguageModel } from "#alya/models";
 
 const content = await loadLanguageModel("id");
 if (content) {
-  // Use the content for AI prompt
+	// Use the content for AI prompt
 }
 ```
 

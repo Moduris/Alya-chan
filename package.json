@@ -8,13 +8,13 @@
 		"url": "https://mja.moe"
 	},
 	"license": "AGPL-3.0",
-	"homepage": "https://github.com/TronixDev/Alya-chan",
+	"homepage": "https://github.com/Moduris/Alya-chan",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/TronixDev/Alya-chan"
+		"url": "https://github.com/Moduris/Alya-chan"
 	},
 	"bugs": {
-		"url": "https://github.com/TronixDev/Alya-chan/issues"
+		"url": "https://github.com/Moduris/Alya-chan/issues"
 	},
 	"type": "module",
 	"main": "src/index.ts",
@@ -22,14 +22,11 @@
 		"bun": ">=1.2.0"
 	},
 	"scripts": {
-		"start": "dotenvx run -- bun run src/index.ts",
-		"dev": "dotenvx run -- bun run --watch src/index.ts --dev --debug",
-		"build": "tsup",
-		"build:exe-all": "bun scripts/build.ts",
+		"start": "bun run src/index.ts",
+		"dev": "bun run --watch src/index.ts",
+		"build": "tsdown",
 		"format": "biome check --write ./src",
-		"license": "bun run scripts/license.ts",
-		"lint": "biome lint ./src",
-		"lint:fix": "biome lint --write ./src",
+		"lint": "tsc --noEmit && biome check --write ./src",
 		"type-check": "tsc --noEmit",
 		"db:generate": "dotenvx run -- drizzle-kit generate",
 		"db:migrate": "dotenvx run -- drizzle-kit migrate",
@@ -42,37 +39,40 @@
 		]
 	},
 	"dependencies": {
-		"@dotenvx/dotenvx": "^1.58.0",
-		"@elysiajs/cors": "^1.4.1",
-		"@elysiajs/jwt": "^1.4.1",
-		"@elysiajs/swagger": "^1.3.1",
-		"@google/genai": "^1.50.1",
-		"@libsql/client": "^0.17.2",
-		"@napi-rs/canvas": "^0.1.97",
-		"@top-gg/sdk": "^3.1.6",
+		"@dotenvx/dotenvx": "^2.38.2",
+		"@elysiajs/cors": "^1.4.3",
+		"@elysiajs/jwt": "^1.4.2",
+		"@elysiajs/openapi": "^1.4.16",
+		"@google/genai": "^3.1.0",
+		"@napi-rs/canvas": "^1.1.0",
+		"@top-gg/sdk": "^4.0.0",
+		"@tursodatabase/database": "^0.8.3",
+		"@tursodatabase/sync": "^0.8.3",
 		"dns-packet": "^5.6.1",
-		"drizzle-orm": "^0.45.2",
-		"elysia": "^1.4.28",
+		"drizzle-orm": "^1.0.0-rc.5",
+		"elysia": "^1.4.30",
 		"genius-lyrics": "^4.4.7",
 		"jsonwebtoken": "^9.0.3",
-		"ky": "^2.0.0",
-		"lavalink-client": "^2.9.11",
+		"ky": "^2.2.0",
+		"lavalink-client": "^2.11.0",
 		"lowdb": "^7.0.1",
-		"openai": "^6.33.0",
-		"seyfert": "^4.2.3-dev-23986659103.0",
-		"yunaforseyfert": "^1.1.3"
+		"openai": "^7.55.0",
+		"pino": "^10.4.0",
+		"pino-pretty": "^13.2.0",
+		"seyfert": "5.2.1",
+		"yunaforseyfert": "1.2.4"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.4.9",
-		"@types/bun": "^1.3.11",
+		"@biomejs/biome": "^2.6.6",
+		"@types/bun": "^1.4.4",
 		"@types/dns-packet": "^5.6.5",
 		"@types/jsonwebtoken": "^9.0.10",
-		"@types/node": "^25.5.0",
-		"drizzle-kit": "^0.31.10",
+		"@types/node": "^26.6.6",
+		"drizzle-kit": "^1.0.0-rc.5",
 		"husky": "^9.1.7",
-		"lint-staged": "^16.4.0",
-		"tsup": "^8.5.1",
-		"typescript": "^6.0.2"
+		"lint-staged": "^17.6.0",
+		"tsdown": "^0.23.7",
+		"typescript": "^7.0.2"
 	},
 	"trustedDependencies": [
 		"@biomejs/biome",

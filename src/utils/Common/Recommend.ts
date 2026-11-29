@@ -20,7 +20,7 @@ type LastFmTopTracksResponse = {
 export async function getTopTracksByCountry(
 	country: string,
 ): Promise<RecommendationTrack[]> {
-	const apiKeys = (Environment.LastFM || "")
+	const apiKeys = (Environment.LastFM ?? "")
 		.split(",")
 		.map((k) => k.trim())
 		.filter(Boolean);

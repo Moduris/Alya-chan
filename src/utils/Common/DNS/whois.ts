@@ -346,7 +346,7 @@ async function cfwhoLookup(q: string): Promise<WhoisFields | null> {
 					contacts?: unknown;
 			  }
 			| undefined;
-		if (!data || data.success !== true) return null;
+		if (data?.success !== true) return null;
 
 		const abuseArr =
 			data.contacts && typeof data.contacts === "object"

@@ -3,7 +3,7 @@ import { HandleCommand } from "seyfert/lib/commands/handle";
 import { ActivityType, PresenceUpdateStatus } from "seyfert/lib/types";
 import { Yuna } from "yunaforseyfert";
 import { Configuration } from "#alya/config";
-import { AlyaDatabase } from "#alya/db";
+import { AlyaDatabase, initDatabase, syncClient } from "#alya/db";
 import { AlyaMiddlewares } from "#alya/middlewares";
 import type { AlyaConfiguration } from "#alya/types";
 import {
@@ -19,11 +19,12 @@ import {
 	onOptionsError,
 	onPermissionsFail,
 	onRunError,
+	reportCrash,
 	sendCommandLog,
 } from "#alya/utils";
 import { AlyaManager } from "./modules/Manager";
 
-// Ganti dengan pesan custom jika ingin efek "thinking"
+// Replace with a custom message if you want a "thinking" effect
 const THINK_MESSAGES = ["is thinking..."];
 
 /**
@@ -160,16 +161,75 @@ export default class Alya extends Client<true> {
 		this.manager = new AlyaManager(this);
 		this.database = new AlyaDatabase();
 		this.alyaCache = new AlyaCache();
+		this.setupProcessListeners();
 		this.run();
+	}
+
+	/**
+	 * Setup process event listeners (Anti-Crash)
+	 */
+	private setupProcessListeners(): void {
+		process.on("unhandledRejection", (reason) => {
+			this.logger.error("[Anti-Crash] Unhandled Rejection:", reason);
+			reportCrash({
+				type: "Unhandled Rejection",
+				error: reason,
+				client: this,
+			}).catch(() => {});
+		});
+
+		process.on("uncaughtException", (error) => {
+			this.logger.error("[Anti-Crash] Uncaught Exception:", error);
+			reportCrash({
+				type: "Uncaught Exception",
+				error,
+				client: this,
+			}).catch(() => {});
+		});
+
+		process.on("SIGINT", async () => {
+			this.logger.info(
+				"Received SIGINT (Ctrl+C), checkpointing database and shutting down...",
+			);
+			try {
+				if (syncClient) {
+					await syncClient.push();
+					await syncClient.checkpoint();
+				}
+			} catch {}
+			process.exit(0);
+		});
+
+		process.on("SIGTERM", async () => {
+			this.logger.info(
+				"Received SIGTERM, checkpointing database and shutting down...",
+			);
+			try {
+				if (syncClient) {
+					await syncClient.push();
+					await syncClient.checkpoint();
+				}
+			} catch {}
+			process.exit(0);
+		});
+
+		process.on("warning", (warning) => {
+			this.logger.warn("Process Warning:", warning.name, warning.message);
+		});
+
+		this.logger.info(
+			"[Anti-Crash] Process event listeners setup completed - Bot will stay alive on errors and persist crash logs to logs/crash.log",
+		);
 	}
 
 	/**
 	 * Start the main Alya process.
 	 */
 	private async run(): Promise<"🌟"> {
+		await initDatabase();
 		getWatermark();
 		this.commands.onCommand = (file) => {
-			const command = new file();
+			const command = typeof file === "function" ? new file() : file;
 			return command;
 		};
 		this.setServices({
@@ -218,8 +278,8 @@ export default class Alya extends Client<true> {
 			await this.commands?.reloadAll();
 			await this.components?.reloadAll();
 			await this.langs?.reloadAll();
-			// await this.manager.handler.reloadAll(); // Tidak ada method ini, hapus
-			// await this.uploadCommands({ cachePath: this.config.cache.filename }); // Pastikan config.cache.filename ada jika ingin pakai
+			// await this.manager.handler.reloadAll(); // No such method, removed
+			// await this.uploadCommands({ cachePath: this.config.cache.filename }); // Ensure config.cache.filename exists before enabling
 			this.logger.info("Alya has been reloaded.");
 		} catch (error) {
 			this.logger.error("Error -", error);

@@ -19,6 +19,7 @@ export * from "./Common/TimeFormat";
 export * from "./Context/AlyaContext";
 export * from "./Context/Constants";
 export * from "./Context/Decorator";
+export * from "./Errors/CrashLogger";
 export * from "./Errors/DiscordLog";
 // Error handling
 export * from "./Errors/Errors";

@@ -1,4 +1,6 @@
+import ky from "ky";
 import type { UsingClient } from "seyfert";
+import type { GlobalChatGuildInfoResponse } from "#alya/types";
 
 export async function ensureWebhooks(
 	client: UsingClient,
@@ -54,4 +56,87 @@ export async function ensureWebhooks(
 	}
 
 	return validWebhooks.slice(0, 3);
+}
+
+export async function syncGlobalChatWebhooks(client: UsingClient) {
+	if (!client.config.globalChat?.enabled) return;
+
+	client.logger.info("Initializing Global Chat Webhook Synchronization...");
+
+	const headers = {
+		...(client.config.globalChat?.apiKey && {
+			Authorization: `Bearer ${client.config.globalChat.apiKey}`,
+		}),
+	};
+
+	try {
+		const listData = (await ky
+			.get(`${client.config.globalChat.apiUrl}/list`, {
+				headers,
+				throwHttpErrors: false,
+			})
+			.json()) as {
+			guilds?: Array<{ id: string; global_channel_id: string }>;
+		};
+
+		if (!listData.guilds || listData.guilds.length === 0) {
+			client.logger.info("No guilds registered in Global Chat.");
+			return;
+		}
+
+		client.logger.info(`Checking ${listData.guilds.length} guilds...`);
+
+		for (const g of listData.guilds) {
+			try {
+				const guild = await client.guilds.fetch(g.id).catch(() => null);
+
+				if (!guild) {
+					client.logger.warn(
+						`Bot is no longer in guild ${g.id}. Cleaning up database...`,
+					);
+					await client.database.deleteGlobalChatChannel(g.id);
+					// We might also want to notify the API that this guild is gone,
+					// but usually deleteGlobalChatChannel handles local cleanup.
+					// If the API supports removal, we should call it.
+					continue;
+				}
+
+				const data = (await ky
+					.get(`${client.config.globalChat.apiUrl}/guild/${g.id}`, {
+						headers,
+						throwHttpErrors: false,
+					})
+					.json()) as GlobalChatGuildInfoResponse;
+
+				if (data.status === "ok" && data.data?.registered) {
+					const channelId = data.data.guild?.global_channel_id;
+					const totalWebhooks = data.data.total_webhook || 0;
+
+					if (totalWebhooks < 3 && channelId) {
+						client.logger.info(`Repairing webhooks for guild ${g.id}...`);
+						const webhooks = await ensureWebhooks(client, g.id, channelId);
+
+						await ky.post(`${client.config.globalChat.apiUrl}/add`, {
+							headers,
+							json: {
+								guild_id: g.id,
+								global_channel_id: channelId,
+								webhooks,
+							},
+							throwHttpErrors: false,
+						});
+					}
+				}
+
+				await new Promise((resolve) => setTimeout(resolve, 5000));
+			} catch (error) {
+				client.logger.error(`Error syncing guild ${g.id}:`, error);
+			}
+		}
+
+		client.logger.info("Global Chat Webhook Synchronization completed.");
+	} catch (error) {
+		const msg = error instanceof Error ? error.message : String(error);
+		client.logger.warn(`[GlobalChat] Webhook sync unreachable: ${msg}`);
+	}
 }

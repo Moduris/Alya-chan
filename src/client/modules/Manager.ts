@@ -50,12 +50,12 @@ export class AlyaManager extends LavalinkManager {
 				},
 			},
 		});
-		this.playerSaver = new PlayerSaver(client.logger); // Inisialisasi playerSaver
-		this.lavalinkHandler = new LavalinkHandler(client); // Inisialisasi handler saja, load di method async
+		this.playerSaver = new PlayerSaver(client.logger); // Initialize playerSaver
+		this.lavalinkHandler = new LavalinkHandler(client); // Only initialize the handler here, loading happens in the async method
 	}
 
 	/**
-	 * Inisialisasi playerSaver, tunggu database siap, dan lakukan cleanup node sessions.
+	 * Initialize playerSaver, wait for the database to be ready, then clean up node sessions.
 	 */
 	private async initPlayerSaver(): Promise<void> {
 		await this.playerSaver.waitForReady();

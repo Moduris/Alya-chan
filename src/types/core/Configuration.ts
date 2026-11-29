@@ -263,6 +263,16 @@ export interface AlyaEnvironment {
 	 * @type {string}
 	 */
 	GeminiKeys?: string;
+	/**
+	 * The Groq API key.
+	 * @type {string}
+	 */
+	GroqApiKey?: string;
+	/**
+	 * The Tavily API key for web searches.
+	 * @type {string}
+	 */
+	TavilyApiKey?: string;
 }
 
 export interface GlobalChatConfig {
@@ -296,7 +306,7 @@ export interface ChatbotConfig {
 	enabled: boolean;
 	/**
 	 * The chatbot provider to use.
-	 * @type {"gemini" | "openrouter" | "both"}
+	 * @type {"groq" | "openrouter" | "gemini"}
 	 */
-	provider: "gemini" | "openrouter" | "both";
+	provider: "groq" | "openrouter" | "gemini";
 }

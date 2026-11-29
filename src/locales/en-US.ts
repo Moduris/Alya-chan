@@ -359,7 +359,7 @@ export default {
 						`${user}: Bug Fixer, and more contributions`,
 					4: ({ user }: { user: string }) => `${user}: Part of the source code`,
 					5: "Links",
-					6: "Tronix Development Community",
+					6: "Moduris Development Community",
 					7: "All contributors and supporters",
 					8: "License",
 					9: ({ license }: { license: string }) =>

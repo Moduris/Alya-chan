@@ -46,11 +46,11 @@ export const emoji = {
  
  * Credits:
  * - Contributed by: iaMJ
- * - Developed by: Tronix Development
+ * - Developed by: Moduris Development
  * - Country: Indonesia
 
  * Discord:
- * - Tronix Development: https://discord.gg/pTbFUFdppU
+ * - Moduris Development: https://discord.gg/pTbFUFdppU
   
  * Libraries & Technologies:
  * - Seyfert - Core Discord API framework
@@ -58,7 +58,7 @@ export const emoji = {
  * - Lavalink - Audio player backend
  * - Bun - Runtime environment
 
- * Copyright © 2024 Tronix Development
- * All rights reserved. This bot and its source code are under licensed by Tronix Development and copyright law on Indonesia.
- * For permission to use this bot commercially, please contact Tronix Development at https://discord.gg/pTbFUFdppU
+ * Copyright © 2024 Moduris Development
+ * All rights reserved. This bot and its source code are under licensed by Moduris Development and copyright law on Indonesia.
+ * For permission to use this bot commercially, please contact Moduris Development at https://discord.gg/pTbFUFdppU
  */

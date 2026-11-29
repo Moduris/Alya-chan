@@ -69,7 +69,7 @@
 
 1. **Clone the Repository**
    ```bash
-   git clone https://github.com/TronixDev/Alya-chan.git
+   git clone https://github.com/Moduris/Alya-chan.git
    cd Alya-chan
    ```
 
@@ -165,7 +165,7 @@ Contributions are welcome.
 If you need help:
 
 - [Discord Support Server](https://discord.gg/pTbFUFdppU)
-- [Issues](https://github.com/TronixDev/Alya-chan/issues)
+- [Issues](https://github.com/Moduris/Alya-chan/issues)
 
 ---
 

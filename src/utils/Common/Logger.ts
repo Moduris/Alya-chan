@@ -1,87 +1,113 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import pino from "pino";
 import { Logger } from "seyfert";
-import {
-	gray,
-	italic,
-	LogLevels,
-	red,
-	rgb24,
-	yellow,
-} from "seyfert/lib/common";
+import { italic, LogLevels, rgb24 } from "seyfert/lib/common";
 import { Configuration } from "#alya/config";
 
-type ColorFunction = (text: string) => string;
-
 /**
- *
- * Custom color function.
- * @param text The text.
- * @returns
+ * Pino Logger instance.
  */
-const customColor: ColorFunction = (text: string) =>
-	rgb24(text, Configuration.color.primary);
+export const pinoLogger = pino({
+	level: process.env.LOG_LEVEL || "info",
+	transport:
+		process.env.NODE_ENV !== "production"
+			? {
+					target: "pino-pretty",
+					options: {
+						colorize: true,
+						translateTime: "SYS:yyyy-mm-dd HH:MM:ss",
+						ignore: "pid,hostname",
+					},
+				}
+			: undefined,
+});
 
-/**
- *
- * Add padding to the label.
- * @param label The label.
- * @returns
- */
-function addPadding(label: string): string {
-	const maxLength = 6;
-	const bar = ">>";
-
-	const spacesToAdd = maxLength - label.length;
-	if (spacesToAdd <= 0) return bar;
-
-	const spaces = " ".repeat(spacesToAdd);
-
-	return spaces + bar;
+function formatLogArg(arg: unknown): string {
+	if (
+		arg instanceof Error ||
+		(typeof arg === "object" &&
+			arg !== null &&
+			"message" in arg &&
+			("stack" in arg || "name" in arg))
+	) {
+		const err = arg as Error;
+		return err.stack || `${err.name || "Error"}: ${err.message}`;
+	}
+	if (typeof arg === "object" && arg !== null) {
+		try {
+			const json = JSON.stringify(arg);
+			if (json === "{}" && "message" in arg) {
+				return String((arg as { message: unknown }).message);
+			}
+			return json;
+		} catch {
+			return String(arg);
+		}
+	}
+	return String(arg);
 }
 
 /**
- * Formats memory usage data into a string.
- * @param data The memory usage data.
- * @returns
+ * Redirect Seyfert internal logger events to Pino.
  */
-function formatMemoryUsage(bytes: number): string {
-	const units = ["B", "KB", "MB", "GB", "TB"];
-	let i = 0;
-	let value = bytes;
+export function AlyaLogger(
+	_this: Logger,
+	level: LogLevels,
+	args: unknown[],
+): unknown[] {
+	const message = args.map(formatLogArg).join(" ");
 
-	while (value >= 1024 && i < units.length - 1) {
-		value /= 1024;
-		i++;
+	switch (level) {
+		case LogLevels.Debug:
+			pinoLogger.debug(message);
+			break;
+		case LogLevels.Info:
+			pinoLogger.info(message);
+			break;
+		case LogLevels.Warn:
+			pinoLogger.warn(message);
+			break;
+		case LogLevels.Error:
+			pinoLogger.error(message);
+			break;
+		case LogLevels.Fatal:
+			pinoLogger.fatal(message);
+			break;
 	}
 
-	return `[RAM: ${value.toFixed(2)} ${units[i]}]`;
+	return [];
 }
 
+Logger.customize(AlyaLogger);
+
 /**
- *
- * Send ascii text.
- * @returns
+ * Custom color function.
+ */
+const customColor = (text: string) => rgb24(text, Configuration.color.primary);
+
+/**
+ * Send ascii watermark.
  */
 export function getWatermark(): void {
-	const logoPath = join(process.cwd(), "src", "utils", "Common", "logo.txt");
-	const logo = readFileSync(logoPath, "utf-8");
+	try {
+		const logoPath = join(process.cwd(), "src", "utils", "Common", "logo.txt");
+		const logo = readFileSync(logoPath, "utf-8");
 
-	console.info(
-		customColor(`
+		console.info(
+			customColor(`
 
 ${logo}
                                                            
         
                     ${italic(`→   ${getRandomText()}`)}
     `),
-	);
+		);
+	} catch {}
 }
 
 /**
- *
- * Get a random text to make it more lively...?
- * @returns
+ * Get random lively phrase for Alya.
  */
 function getRandomText(): string {
 	const texts = [
@@ -119,50 +145,6 @@ function getRandomText(): string {
 
 	return texts[Math.floor(Math.random() * texts.length)] ?? "";
 }
-
-/**
- *
- * Customize the Logger.
- * @param _this The logger itself.
- * @param level The log level.
- * @param args The log arguments.
- * @returns
- */
-export function AlyaLogger(
-	_this: Logger,
-	level: LogLevels,
-	args: unknown[],
-): unknown[] {
-	const date: Date = new Date();
-	const memory: NodeJS.MemoryUsage = process.memoryUsage();
-
-	const label: string = Logger.prefixes.get(level) ?? "Unknown";
-	const timeFormat: string = `[${date.toLocaleDateString()} : ${date.toLocaleTimeString()}]`;
-
-	const emojis: Record<LogLevels, string> = {
-		[LogLevels.Debug]: "🐛",
-		[LogLevels.Error]: "🚫",
-		[LogLevels.Info]: "ℹ️",
-		[LogLevels.Warn]: "⚠️",
-		[LogLevels.Fatal]: "💀",
-	};
-
-	const colors: Record<LogLevels, ColorFunction> = {
-		[LogLevels.Debug]: gray,
-		[LogLevels.Error]: red,
-		[LogLevels.Info]: customColor,
-		[LogLevels.Warn]: yellow,
-		[LogLevels.Fatal]: red,
-	};
-
-	const text = `${gray(`${timeFormat}`)} ${gray(formatMemoryUsage(memory.rss))} ${gray("[Alya]")} ${emojis[level]} [${colors[
-		level
-	](label)}] ${addPadding(label)}`;
-
-	return [text, ...args];
-}
-
-Logger.customize(AlyaLogger);
 
 /**
  * The logger instance.

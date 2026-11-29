@@ -4,11 +4,34 @@ import OpenAI from "openai";
 import type { Message, UsingClient } from "seyfert";
 import { Environment } from "#alya/config";
 import { DEFAULT_LANGUAGE, loadLanguageModel } from "#alya/models";
+import { DEBUG_MODE } from "#alya/utils";
 
 const MAX_HISTORY_MESSAGES = 10;
 const HISTORY_TTL_MINUTES = 10;
 const MAX_INLINE_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_INLINE_TOTAL_BYTES = 18 * 1024 * 1024;
+const MAX_REPLY_TOKENS = 300;
+
+const OPENROUTER_MODEL = "google/gemma-4-26b-a4b-it";
+
+const OPENROUTER_TIMEOUT_MS = 20_000;
+
+type ChatbotProvider = "groq" | "gemini" | "openrouter";
+
+const CHATBOT_FALLBACK_ORDER: ChatbotProvider[] = [
+	"groq",
+	"gemini",
+	"openrouter",
+];
+
+const CHATBOT_HANDLERS: Record<
+	ChatbotProvider,
+	(message: Message, locale: string) => Promise<string[] | null>
+> = {
+	groq: handleGroqChatbot,
+	gemini: handleGeminiChatbot,
+	openrouter: handleOpenRouterChatbot,
+};
 
 interface ChatHistoryEntry {
 	role: "user" | "model";
@@ -17,6 +40,23 @@ interface ChatHistoryEntry {
 }
 
 const CHAT_HISTORY = new Map<string, ChatHistoryEntry[]>();
+
+// Periodically clean up expired chat histories to prevent memory leak
+const historyInterval = setInterval(
+	() => {
+		const cutoff = Date.now() - HISTORY_TTL_MINUTES * 60 * 1000;
+		for (const [key, history] of CHAT_HISTORY.entries()) {
+			const lastEntry = history[history.length - 1];
+			if (!lastEntry || lastEntry.timestamp < cutoff) {
+				CHAT_HISTORY.delete(key);
+			}
+		}
+	},
+	15 * 60 * 1000,
+);
+if (typeof historyInterval.unref === "function") {
+	historyInterval.unref();
+}
 
 function splitMessage(text: string, maxLength = 2000) {
 	const result: string[] = [];
@@ -28,18 +68,124 @@ function splitMessage(text: string, maxLength = 2000) {
 	return result;
 }
 
-const openai = new OpenAI({
-	baseURL: "https://openrouter.ai/api/v1",
-	apiKey: Environment.OpenRouter || "",
-	defaultHeaders: {
-		"HTTP-Referer": "https://alya.discord.my.id",
-		"X-Title": "Alya-chan",
-	},
-});
+const SEARCH_GATE_MODEL = "google/gemma-4-26b-a4b-it";
+const SEARCH_GATE_TIMEOUT_MS = 6_000;
 
-export async function handleChatbot(messageContent: string, locale?: string) {
+const SEARCH_GATE_PROMPT = `You route a chat bot's messages.
+Decide whether answering the user message requires live information from the internet: current news, prices, exchange rates, sports scores, schedules, release dates, weather, disasters, who currently holds a position, or anything time-sensitive or after mid-2025.
+Small talk, opinions, feelings, explanations, coding help, math, and stable general knowledge do NOT require it.
+The message may be written in any language. Judge the meaning, not the words.
+Reply with exactly one token: YES or NO.`;
+
+async function needsWebSearch(query: string): Promise<boolean> {
+	try {
+		const client = getOpenRouterClient();
+		const res = await client.chat.completions.create(
+			{
+				model: SEARCH_GATE_MODEL,
+				messages: [
+					{ role: "system", content: SEARCH_GATE_PROMPT },
+					{ role: "user", content: query },
+				],
+				temperature: 0,
+				max_tokens: 4,
+				provider: { sort: "price" },
+			} as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+			{ timeout: SEARCH_GATE_TIMEOUT_MS },
+		);
+
+		const answer = (res.choices[0]?.message?.content ?? "")
+			.trim()
+			.toUpperCase();
+		return answer.startsWith("YES");
+	} catch (error) {
+		console.warn("[Chatbot] Search gate failed, skipping web search:", error);
+		return false;
+	}
+}
+
+/**
+ * Search web via Tavily API
+ */
+async function searchTavily(query: string): Promise<string | null> {
+	const apiKey = Environment.TavilyApiKey;
+	if (!apiKey) return null;
+
+	try {
+		const res = (await ky
+			.post("https://api.tavily.com/search", {
+				json: {
+					api_key: apiKey,
+					query,
+					max_results: 3,
+					search_depth: "basic",
+				},
+				timeout: 8000,
+			})
+			.json()) as {
+			results?: Array<{ title?: string; content?: string; url?: string }>;
+		};
+
+		if (!res.results || res.results.length === 0) return null;
+
+		const snippets = res.results
+			.map(
+				(r, i) =>
+					`[Source ${i + 1}: ${r.title ?? "Info"}] (${r.url ?? ""})\n${(r.content ?? "").slice(0, 500)}`,
+			)
+			.join("\n\n");
+
+		return `[Live Web Context (Tavily)]:\n${snippets}\n\nInstruction: Use the live information above when it is relevant to the answer, but stay in character as Alya (tsundere, sweet but proud, natural).`;
+	} catch (e) {
+		console.error("[Tavily] Search failed:", e);
+		return null;
+	}
+}
+
+function getGroqKeys(): string[] {
+	const raw = Environment.GroqApiKey;
+	if (!raw) {
+		throw new Error("GROQ_API_KEY is not defined in environment variables");
+	}
+	const keys = raw
+		.split(",")
+		.map((k) => k.trim())
+		.filter(Boolean);
+	if (keys.length === 0) {
+		throw new Error("No valid Groq API keys configured");
+	}
+	return keys;
+}
+
+function getGroqClient(apiKey: string): OpenAI {
+	return new OpenAI({
+		baseURL: "https://api.groq.com/openai/v1",
+		apiKey,
+	});
+}
+
+function getOpenRouterClient(): OpenAI {
+	const apiKey = Environment.OpenRouter;
+	if (!apiKey) {
+		throw new Error(
+			"OPENROUTER_API_KEY is not defined in environment variables",
+		);
+	}
+	return new OpenAI({
+		baseURL: "https://openrouter.ai/api/v1",
+		apiKey,
+		defaultHeaders: {
+			"HTTP-Referer": "https://alya.discord.my.id",
+			"X-Title": "Alya-chan",
+		},
+	});
+}
+
+export async function handleGroqChatbot(
+	message: Message,
+	locale?: string,
+): Promise<string[] | null> {
 	const chatbotLocale = locale || DEFAULT_LANGUAGE;
-
 	let personaContent = await loadLanguageModel(chatbotLocale);
 
 	if (!personaContent) {
@@ -49,21 +195,174 @@ export async function handleChatbot(messageContent: string, locale?: string) {
 		}
 	}
 
-	const completion = await openai.chat.completions.create({
-		model: "meta-llama/llama-3.1-8b-instruct",
-		messages: [
-			{
-				role: "system",
-				content: personaContent,
-			},
-			{
-				role: "user",
-				content: [{ type: "text", text: messageContent }],
-			},
-		],
+	const userKey = message.author.id;
+	const now = Date.now();
+	const cutoff = now - HISTORY_TTL_MINUTES * 60 * 1000;
+
+	let userHistory = CHAT_HISTORY.get(userKey) || [];
+	userHistory = userHistory
+		.filter((entry) => entry.timestamp > cutoff)
+		.slice(-MAX_HISTORY_MESSAGES);
+
+	let userMessageContent = message.content;
+	const referencedMessage = message.referencedMessage;
+	if (referencedMessage) {
+		userMessageContent = `[Replying to ${referencedMessage.author.username}: "${referencedMessage.content}"]\n\n${userMessageContent}`;
+	}
+
+	let systemPrompt = personaContent;
+	if (await needsWebSearch(message.content)) {
+		const webContext = await searchTavily(message.content);
+		if (webContext) {
+			systemPrompt = `${personaContent}\n\n${webContext}`;
+		}
+	}
+
+	const groqKeys = getGroqKeys();
+	const startIndex = Number(BigInt(message.id) % BigInt(groqKeys.length));
+	const orderedKeys = [
+		...groqKeys.slice(startIndex),
+		...groqKeys.slice(0, startIndex),
+	];
+
+	const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+		{
+			role: "system",
+			content: systemPrompt,
+		},
+		...userHistory.map((h) => ({
+			role: h.role === "model" ? ("assistant" as const) : ("user" as const),
+			content: h.content,
+		})),
+		{
+			role: "user",
+			content: userMessageContent,
+		},
+	];
+
+	let reply: string | null = null;
+	let lastError: unknown = null;
+
+	for (const key of orderedKeys) {
+		try {
+			const groq = getGroqClient(key);
+			const completion = await groq.chat.completions.create({
+				model: "qwen/qwen3.8-27b",
+				messages,
+				temperature: 0.8,
+				max_tokens: MAX_REPLY_TOKENS,
+			});
+
+			reply = completion.choices[0]?.message?.content ?? null;
+			if (reply) break;
+		} catch (err) {
+			lastError = err;
+		}
+	}
+
+	if (!reply) {
+		throw lastError ?? new Error("Empty response from all Groq keys");
+	}
+
+	userHistory.push({
+		role: "user",
+		content: message.content,
+		timestamp: now,
 	});
+	userHistory.push({
+		role: "model",
+		content: reply,
+		timestamp: Date.now(),
+	});
+	CHAT_HISTORY.set(userKey, userHistory.slice(-MAX_HISTORY_MESSAGES * 2));
+
+	return splitMessage(reply);
+}
+
+export async function handleOpenRouterChatbot(
+	message: Message,
+	locale?: string,
+): Promise<string[] | null> {
+	const chatbotLocale = locale || DEFAULT_LANGUAGE;
+	let personaContent = await loadLanguageModel(chatbotLocale);
+
+	if (!personaContent) {
+		personaContent = await loadLanguageModel(DEFAULT_LANGUAGE);
+		if (!personaContent) {
+			throw new Error("Failed to load default persona");
+		}
+	}
+
+	const userKey = message.author.id;
+	const now = Date.now();
+	const cutoff = now - HISTORY_TTL_MINUTES * 60 * 1000;
+
+	let userHistory = CHAT_HISTORY.get(userKey) || [];
+	userHistory = userHistory
+		.filter((entry) => entry.timestamp > cutoff)
+		.slice(-MAX_HISTORY_MESSAGES);
+
+	let userMessageContent = message.content;
+	const referencedMessage = message.referencedMessage;
+	if (referencedMessage) {
+		userMessageContent = `[Replying to ${referencedMessage.author.username}: "${referencedMessage.content}"]\n\n${userMessageContent}`;
+	}
+
+	let systemPrompt = personaContent;
+	if (await needsWebSearch(message.content)) {
+		const webContext = await searchTavily(message.content);
+		if (webContext) {
+			systemPrompt = `${personaContent}\n\n${webContext}`;
+		}
+	}
+
+	const openrouter = getOpenRouterClient();
+	const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+		{
+			role: "system",
+			content: systemPrompt,
+		},
+		...userHistory.map((h) => ({
+			role: h.role === "model" ? ("assistant" as const) : ("user" as const),
+			content: h.content,
+		})),
+		{
+			role: "user",
+			content: userMessageContent,
+		},
+	];
+
+	const completion = await openrouter.chat.completions.create(
+		{
+			model: OPENROUTER_MODEL,
+			messages,
+			temperature: 0.8,
+			max_tokens: MAX_REPLY_TOKENS,
+			provider: { sort: "price" },
+		} as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
+		{
+			timeout: OPENROUTER_TIMEOUT_MS,
+		},
+	);
+
 	const reply = completion.choices[0]?.message?.content;
-	return reply ? splitMessage(reply) : null;
+	if (!reply) {
+		throw new Error("Empty response from OpenRouter");
+	}
+
+	userHistory.push({
+		role: "user",
+		content: message.content,
+		timestamp: now,
+	});
+	userHistory.push({
+		role: "model",
+		content: reply,
+		timestamp: Date.now(),
+	});
+	CHAT_HISTORY.set(userKey, userHistory.slice(-MAX_HISTORY_MESSAGES * 2));
+
+	return splitMessage(reply);
 }
 
 function normalizeAttachmentMime(
@@ -167,11 +466,15 @@ async function fetchInlineAttachmentBase64(
 }
 
 export async function handleGeminiChatbot(message: Message, locale?: string) {
-	const geminiKeys =
-		Environment.GeminiKeys?.split(",")
-			.map((k) => k.trim())
-			.filter(Boolean) || [];
-	if (geminiKeys.length === 0) return null;
+	if (!Environment.GeminiKeys) {
+		throw new Error("GEMINI_KEYS is not defined in environment variables");
+	}
+	const geminiKeys = Environment.GeminiKeys.split(",")
+		.map((k) => k.trim())
+		.filter(Boolean);
+	if (geminiKeys.length === 0) {
+		throw new Error("No valid Gemini API keys found");
+	}
 
 	const chatbotLocale = locale || DEFAULT_LANGUAGE;
 	let personaContent = await loadLanguageModel(chatbotLocale);
@@ -339,45 +642,57 @@ export async function handleChatbotMessage(
 	);
 	const chatbotLocale = userChatbotLocale ?? guildChatbotLocale;
 
-	client.logger.debug(`[DEBUG] Guild chatbot locale: ${guildChatbotLocale}`);
-	client.logger.debug(`[DEBUG] User chatbot locale: ${userChatbotLocale}`);
+	if (DEBUG_MODE) {
+		client.logger.debug(`[DEBUG] Guild chatbot locale: ${guildChatbotLocale}`);
+		client.logger.debug(`[DEBUG] User chatbot locale: ${userChatbotLocale}`);
+	}
 
 	try {
 		await client.channels.typing(message.channelId);
 	} catch {}
 
 	try {
-		console.debug(`[DEBUG] handleChatbot called with locale: ${chatbotLocale}`);
 		const provider = client.config.chatbot.provider;
-		const geminiKeys =
-			Environment.GeminiKeys?.split(",")
-				.map((k) => k.trim())
-				.filter(Boolean) || [];
 
 		let reply: string[] | null = null;
 
-		if (provider === "gemini") {
-			reply = await handleGeminiChatbot(message, chatbotLocale);
-		} else if (provider === "openrouter") {
-			reply = await handleChatbot(message.content, chatbotLocale);
-		} else {
-			reply =
-				geminiKeys.length > 0
-					? await handleGeminiChatbot(message, chatbotLocale)
-					: await handleChatbot(message.content, chatbotLocale);
+		const chain: ChatbotProvider[] = [
+			...(provider ? [provider] : []),
+			...CHATBOT_FALLBACK_ORDER.filter((name) => name !== provider),
+		];
+
+		for (const [index, name] of chain.entries()) {
+			try {
+				reply = await CHATBOT_HANDLERS[name](message, chatbotLocale);
+				if (reply) break;
+			} catch (error) {
+				const detail = error instanceof Error ? error.message : String(error);
+				const next = chain[index + 1];
+				if (next) {
+					client.logger.warn(
+						`[Chatbot] ${name} failed (${detail}), falling back to ${next}`,
+					);
+				} else {
+					client.logger.error(
+						`[Chatbot] All providers failed, last attempt was ${name}:`,
+						error,
+					);
+				}
+			}
 		}
 
 		if (reply) {
 			for (const msg of reply) {
-				await client.channels.typing(message.channelId);
-				await message.reply({ content: msg });
+				await client.channels.typing(message.channelId).catch(() => {});
+				await message.reply({ content: msg }).catch(async () => {
+					// Fallback: If replying fails (e.g. referenced message was deleted), send directly to channel
+					await client.messages
+						.write(message.channelId, { content: msg })
+						.catch(() => {});
+				});
 			}
 		}
 	} catch (error) {
-		console.error("Error handling chatbot message:", error);
-		// Optionally check if we should still send the error message or just log it
-		// The user asked to fix the case where it says "Sorry, im error rn" by using the new SDK patterns
-		// If it still fails, we might want a slightly more informative error or just keep it silent if it's a transient error.
-		// For now, I'll keep the error reply but make it a bit more subtle if needed or just leave as is since the objective was to "fix" it (which I did by improving the code).
+		client.logger.error("Error handling chatbot message:", error);
 	}
 }

@@ -96,7 +96,7 @@ export default createEvent({
 					)
 					.setThumbnail(guildIcon)
 					.setFooter({
-						text: `© Tronix Development ${new Date().getFullYear()}`,
+						text: `© Moduris Development ${new Date().getFullYear()}`,
 					})
 					.setTimestamp();
 

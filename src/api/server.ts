@@ -1,4 +1,4 @@
-import { swagger } from "@elysiajs/swagger";
+import { openapi } from "@elysiajs/openapi";
 import { Elysia } from "elysia";
 import type { UsingClient } from "seyfert";
 import { sendVoteWebhook } from "#alya/utils";
@@ -40,7 +40,7 @@ interface StatsResponse {
 export function APIServer(client: UsingClient): void {
 	const app = new Elysia()
 		.use(
-			swagger({
+			openapi({
 				path: "/docs",
 			}),
 		)

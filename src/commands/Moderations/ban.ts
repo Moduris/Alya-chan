@@ -71,11 +71,10 @@ export default class BanCommand extends Command {
 		}
 
 		try {
-			await guild.members.ban(
-				target.id,
-				reason ? { delete_message_seconds: 0 } : undefined,
+			await guild.members.ban(target.id, {
+				deleteMessageSeconds: 0,
 				reason,
-			);
+			});
 
 			const successMessage = cmd.ban.run.success({
 				user: target.tag,

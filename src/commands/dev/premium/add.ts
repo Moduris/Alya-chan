@@ -94,7 +94,7 @@ export default class AddPremiumCommand extends SubCommand {
 			// Calculate duration in milliseconds (days to ms)
 			const durationMs = durationDays * 24 * 60 * 60 * 1000;
 
-			await client.database.addPremium(targetUser.id, "regular", durationMs); // untuk regular
+			await client.database.addPremium(targetUser.id, "regular", durationMs); // regular tier
 
 			const expiryDate = new Date(Date.now() + durationMs);
 
@@ -123,7 +123,7 @@ export default class AddPremiumCommand extends SubCommand {
 		}
 	}
 
-	// Contoh penggunaan addPremium di command
-	// await database.addPremium(userId, 'regular', durationMs); // untuk regular
-	// await database.addPremium(userId, 'vote'); // untuk vote
+	// Example usage of addPremium inside a command
+	// await database.addPremium(userId, 'regular', durationMs); // regular tier
+	// await database.addPremium(userId, 'vote'); // vote tier
 }

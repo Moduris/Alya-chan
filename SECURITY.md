@@ -129,7 +129,7 @@ For bot administrators and users:
 
 **Need Help with Security?**
 
-[🎮 Discord Server](https://discord.gg/pTbFUFdppU) • [📧 Email Support](mailto:kiyomi@mja.moe) • [📋 Documentation](https://github.com/TronixDev/Alya-chan/wiki)
+[🎮 Discord Server](https://discord.gg/pTbFUFdppU) • [📧 Email Support](mailto:kiyomi@mja.moe) • [📋 Documentation](https://github.com/Moduris/Alya-chan/wiki)
 
 ---
 

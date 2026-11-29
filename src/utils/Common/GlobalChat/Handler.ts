@@ -139,6 +139,21 @@ export async function handleGlobalChat(
 
 		if (result.status === "ok" || result.status === "partial") {
 			client.logger.info(`📤 From guild: ${guild.name} (${guild.id})`);
+
+			// Auto-repair webhooks if less than 3 are stored in DB
+			const currentWebhooks = await client.database.getGuildWebhooks(guild.id);
+			if (currentWebhooks.length < 3) {
+				handleFailedGuilds(
+					[
+						{
+							guildId: guild.id,
+							guildName: guild.name,
+							error: "Auto-repair (Less than 3 webhooks)",
+						},
+					],
+					client,
+				).catch(() => null);
+			}
 		}
 	} catch (apiError) {
 		if (apiError instanceof Error && apiError.name === "TimeoutError") {

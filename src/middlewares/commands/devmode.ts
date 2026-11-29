@@ -5,7 +5,7 @@ import { MessageFlags } from "seyfert/lib/types";
  * Check if devmode is enabled and restrict access to non-developers.
  */
 export const checkDevMode = createMiddleware<void>(
-	async ({ context, pass, next }) => {
+	async ({ context, stop, next }) => {
 		try {
 			const { client, author, command } = context;
 			const { developersIds } = client.config;
@@ -35,13 +35,13 @@ export const checkDevMode = createMiddleware<void>(
 					],
 				});
 
-				return pass();
+				return stop();
 			}
 
 			return next();
 		} catch (error) {
 			context.client.logger.error(`[Middleware checkDevMode] ${error}`);
-			return pass();
+			return stop();
 		}
 	},
 );

@@ -12,7 +12,7 @@ import { AlyaOptions } from "#alya/utils";
 const option = {
 	prefix: createStringOption({
 		description:
-			"Enter the new prefix (or ketik 'reset' untuk mengembalikan ke default)",
+			"Enter the new prefix (or type 'reset' to restore the default)",
 		required: true,
 		locales: {
 			name: "cmd.prefix.options.prefix.name",

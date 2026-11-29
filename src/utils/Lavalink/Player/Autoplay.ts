@@ -5,7 +5,7 @@ import { Environment } from "#alya/config";
 
 const MAX_SAME_ARTIST_IN_ROW = 3;
 
-const LASTFM_API_KEYS = (Environment.LastFM || "")
+const LASTFM_API_KEYS = (Environment.LastFM ?? "")
 	.split(",")
 	.map((k) => k.trim())
 	.filter(Boolean);

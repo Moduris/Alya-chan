@@ -16,6 +16,9 @@ export const guild = sqliteTable("guild", {
 	prefix: text("prefix"),
 	// Setup settings
 	chatbotChannelId: text("chatbot_channel_id"),
+	// Welcomer settings
+	welcomerChannelId: text("welcomer_channel_id"),
+	welcomerLeaveChannelId: text("welcomer_leave_channel_id"),
 	// Global chat channel settings
 	globalChannelId: text("global_channel_id"),
 	// Global chat webhook settings

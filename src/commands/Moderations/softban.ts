@@ -70,11 +70,10 @@ export default class SoftbanCommand extends Command {
 		}
 
 		try {
-			await guild.members.ban(
-				target.id,
-				{ delete_message_seconds: 86_400 },
+			await guild.members.ban(target.id, {
+				deleteMessageSeconds: 86_400,
 				reason,
-			);
+			});
 			await guild.bans.remove(target.id, reason);
 
 			const successMessage = cmd.softban.run.success({

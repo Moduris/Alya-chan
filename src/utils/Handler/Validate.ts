@@ -25,6 +25,12 @@ export function validateEnv() {
 		throw new InvalidEnvValue(createMessage("DATABASE_URL"));
 	if (!process.env.DATABASE_PASSWORD)
 		throw new InvalidEnvValue(createMessage("DATABASE_PASSWORD"));
+	if (!process.env.GROQ_API_KEY)
+		throw new InvalidEnvValue(createMessage("GROQ_API_KEY"));
+	if (!process.env.OPENROUTER_API_KEY)
+		throw new InvalidEnvValue(createMessage("OPENROUTER_API_KEY"));
+	if (!process.env.TAVILY_API_KEY)
+		throw new InvalidEnvValue(createMessage("TAVILY_API_KEY"));
 
 	return logger.info("All required environment variables are present.");
 }

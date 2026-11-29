@@ -40,6 +40,8 @@ export default class ChatbotSetupCommand extends SubCommand {
 
 		if (!options.channel) return;
 
+		await ctx.deferReply(true);
+
 		const existingSetup = await client.database.getChatbotSetup(guildId);
 		if (existingSetup) {
 			await ctx.editOrReply({
