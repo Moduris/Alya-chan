@@ -32,7 +32,13 @@ function parseDurationMs(raw: string): number | null {
 	if (/^\d+$/.test(input)) return Number(input) * 60 * 1000;
 
 	const matches = [...input.matchAll(/(\d+)\s*(mo|s|m|h|d|w|y)/g)];
-	if (matches.length === 0 || matches.map((m) => m[0]).join("").replace(/\s+/g, "") !== input.replace(/\s+/g, "")) {
+	if (
+		matches.length === 0 ||
+		matches
+			.map((m) => m[0])
+			.join("")
+			.replace(/\s+/g, "") !== input.replace(/\s+/g, "")
+	) {
 		return null;
 	}
 

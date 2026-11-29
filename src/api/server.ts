@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { openapi } from "@elysiajs/openapi";
 import { Elysia } from "elysia";
 import type { UsingClient } from "seyfert";
@@ -125,6 +127,88 @@ export function APIServer(client: UsingClient): void {
 				return topGuilds;
 			} catch (error) {
 				client.logger.error("Error getting top servers:", error);
+				set.status = 500;
+				return { error: "Internal Server Error" };
+			}
+		})
+		.get("/commands", async ({ set }) => {
+			try {
+				const commandsJsonPath = join(process.cwd(), "commands.json");
+				if (!existsSync(commandsJsonPath)) {
+					return { commands: [] };
+				}
+
+				const excluded = new Set([
+					"dev",
+					"eval",
+					"emit",
+					"reload",
+					"reloadmodels",
+					"devmode",
+					"addvote",
+					"premium",
+					"data",
+				]);
+
+				const folderLabels: Record<string, string> = {
+					Music: "Music",
+					Moderations: "Moderation",
+					Configurations: "AI & config",
+					Utils: "Utils & DNS",
+					Fun: "Fun",
+					Informations: "Info",
+				};
+
+				const categoryIndex = new Map<string, string>();
+				const categories: Array<{ id: string; label: string }> = [];
+				const srcCommandsDir = join(process.cwd(), "src/commands");
+				if (existsSync(srcCommandsDir)) {
+					for (const entry of readdirSync(srcCommandsDir, {
+						withFileTypes: true,
+					})) {
+						if (!entry.isDirectory()) continue;
+						const id = entry.name.toLowerCase();
+						if (id === "dev") continue;
+						const label = folderLabels[entry.name] ?? entry.name;
+						categories.push({ id, label });
+						const dir = join(srcCommandsDir, entry.name);
+						for (const file of readdirSync(dir, { withFileTypes: true })) {
+							categoryIndex.set(
+								file.name.replace(/\.(ts|js)$/, "").toLowerCase(),
+								id,
+							);
+						}
+					}
+				}
+
+				const raw = JSON.parse(
+					readFileSync(commandsJsonPath, "utf8"),
+				) as Array<{
+					name?: string;
+					description?: string;
+					guild_id?: string[];
+				}>;
+
+				const commands = raw
+					.filter((cmd) => {
+						if (!cmd.name) return false;
+						if (Array.isArray(cmd.guild_id) && cmd.guild_id.length > 0)
+							return false;
+						if (excluded.has(cmd.name.toLowerCase())) return false;
+						return true;
+					})
+					.map((cmd) => ({
+						name: `/${cmd.name}`,
+						prefix: `${client.config.defaultPrefix}${cmd.name}`,
+						description: cmd.description ?? "",
+						category:
+							categoryIndex.get((cmd.name ?? "").toLowerCase()) ?? "utils",
+					}))
+					.sort((a, b) => a.name.localeCompare(b.name));
+
+				return { categories, commands };
+			} catch (error) {
+				client.logger.error("Error getting commands:", error);
 				set.status = 500;
 				return { error: "Internal Server Error" };
 			}
