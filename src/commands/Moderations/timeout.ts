@@ -2,7 +2,6 @@ import {
 	Command,
 	type CommandContext,
 	Container,
-	createIntegerOption,
 	createStringOption,
 	createUserOption,
 	Declare,
@@ -15,6 +14,37 @@ import { MessageFlags } from "seyfert/lib/types";
 import { AlyaCategory } from "#alya/types";
 import { AlyaOptions } from "#alya/utils";
 
+const MAX_TIMEOUT_MS = 28 * 24 * 60 * 60 * 1000; // Discord limit: 28 days
+
+const UNIT_MS: Record<string, number> = {
+	s: 1000,
+	m: 60 * 1000,
+	h: 60 * 60 * 1000,
+	d: 24 * 60 * 60 * 1000,
+	w: 7 * 24 * 60 * 60 * 1000,
+	mo: 30 * 24 * 60 * 60 * 1000,
+	y: 365 * 24 * 60 * 60 * 1000,
+};
+
+function parseDurationMs(raw: string): number | null {
+	const input = raw.trim().toLowerCase();
+	if (!input) return null;
+	if (/^\d+$/.test(input)) return Number(input) * 60 * 1000;
+
+	const matches = [...input.matchAll(/(\d+)\s*(mo|s|m|h|d|w|y)/g)];
+	if (matches.length === 0 || matches.map((m) => m[0]).join("").replace(/\s+/g, "") !== input.replace(/\s+/g, "")) {
+		return null;
+	}
+
+	let total = 0;
+	for (const match of matches) {
+		const value = Number(match[1]);
+		const unit = match[2];
+		if (unit) total += value * (UNIT_MS[unit] ?? 0);
+	}
+	return total;
+}
+
 const option = {
 	user: createUserOption({
 		description: "User to timeout / remove timeout from",
@@ -24,11 +54,9 @@ const option = {
 			description: "cmd.timeout.options.user.description",
 		},
 	}),
-	duration: createIntegerOption({
-		description: "Timeout duration in minutes (0 to remove timeout)",
+	duration: createStringOption({
+		description: "Duration (e.g. 10m, 2h, 3d, 1w, or 0 to remove; max 28d)",
 		required: true,
-		min_value: 0,
-		max_value: 40320, // 28 days
 		locales: {
 			name: "cmd.timeout.options.duration.name",
 			description: "cmd.timeout.options.duration.description",
@@ -61,9 +89,43 @@ export default class TimeoutCommand extends Command {
 		if (!guild) return;
 
 		const target = options.user;
-		const minutes = options.duration;
+		const durationMs = parseDurationMs(options.duration);
 		const reason = options.reason?.trim() || undefined;
 		const { cmd } = await ctx.getLocale();
+
+		if (durationMs === null || durationMs < 0) {
+			const components = new Container()
+				.setColor(client.config.color.no)
+				.addComponents(
+					new TextDisplay().setContent(
+						`${client.config.emoji.no} Invalid duration format. Use e.g. \`10m\`, \`2h\`, \`3d\`, \`1w\`, or \`0\` to remove.`,
+					),
+				);
+			await ctx.editOrReply({
+				flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+				components: [components],
+				allowed_mentions: { parse: [] },
+			});
+			return;
+		}
+
+		if (durationMs > MAX_TIMEOUT_MS) {
+			const components = new Container()
+				.setColor(client.config.color.no)
+				.addComponents(
+					new TextDisplay().setContent(
+						`${client.config.emoji.no} Discord only allows a maximum timeout of **28 days**.`,
+					),
+				);
+			await ctx.editOrReply({
+				flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+				components: [components],
+				allowed_mentions: { parse: [] },
+			});
+			return;
+		}
+
+		const minutes = Math.round(durationMs / 60_000);
 
 		if (target.id === ctx.author.id) {
 			const components = new Container()

@@ -9,7 +9,7 @@ import {
 	Separator,
 	TextDisplay,
 } from "seyfert";
-import { MessageFlags } from "seyfert/lib/types";
+import { MessageFlags, PermissionFlagsBits } from "seyfert/lib/types";
 import { AlyaCategory } from "#alya/types";
 import { AlyaOptions } from "#alya/utils";
 
@@ -45,12 +45,21 @@ export default class UnlockCommand extends Command {
 		const { cmd } = await ctx.getLocale();
 
 		try {
+			const overwrites =
+				"permissionOverwrites" in channel
+					? channel.permissionOverwrites.fetch()
+					: undefined;
+			const existing = overwrites?.find((o) => o.id === guild.id);
+			const allowBits = BigInt(existing?.allow?.bits ?? 0n);
+			const denyBits = BigInt(existing?.deny?.bits ?? 0n);
+
 			await client.channels.editOverwrite(
 				channel.id,
 				guild.id,
 				{
 					type: 0,
-					allow: ["SendMessages"],
+					allow: [allowBits | PermissionFlagsBits.SendMessages],
+					deny: [denyBits & ~PermissionFlagsBits.SendMessages],
 				},
 				{ guildId: guild.id, reason },
 			);

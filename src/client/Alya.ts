@@ -23,6 +23,7 @@ import {
 	sendCommandLog,
 } from "#alya/utils";
 import { AlyaManager } from "./modules/Manager";
+import { LoadPlugins } from "./modules/Plugins";
 
 // Replace with a custom message if you want a "thinking" effect
 const THINK_MESSAGES = ["is thinking..."];
@@ -264,6 +265,7 @@ export default class Alya extends Client<true> {
 			},
 		});
 		await this.start();
+		await LoadPlugins(this);
 		await this.manager.load();
 		return "🌟";
 	}

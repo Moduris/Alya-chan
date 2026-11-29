@@ -7,6 +7,7 @@ node_modules
 commands.json
 pnpm-lock.yaml
 package-lock.json
+bun.lock
 .env
 .env.keys
 .env.production
@@ -26,3 +27,6 @@ src/config/nodes.ts
 # Logs
 logs/
 *.log
+
+# Private Plugins
+src/plugins/
